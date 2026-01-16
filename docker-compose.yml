@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  # Service 1: Radegast API
+  api:
+    build:
+      context: ./DevOps_Radegast
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=postgres;Database=radegast;Username=postgres;Password=postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - radegast-network
+    restart: unless-stopped
+
+  # Service 2: PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=radegast
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - radegast-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+networks:
+  radegast-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
