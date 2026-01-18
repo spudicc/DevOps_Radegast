@@ -81,7 +81,7 @@ stages:
         publishLocation: 'Container'
         
 - stage: DockerBuild
-  displayName: 'CD - Build Docker Image'
+  displayName: 'CD - Build and Push Docker Image'
   dependsOn: CI
   condition: succeeded()
   jobs:
@@ -90,33 +90,18 @@ stages:
 
     steps:
     - checkout: self
-      displayName: 'Checkout source code'
 
     - task: Docker@2
-      displayName: 'Build Docker image'
+      displayName: 'Build and push image to Docker Hub'
       inputs:
-        command: 'build'
-        repository: '$(imageRepository)'
-        dockerfile: '$(dockerfilePath)'
-        buildContext: 'DevOps_Radegast'
+        containerRegistry: 'DockerHub'
+        repository: '$(dockerHubRepo)'
+        command: 'buildAndPush'
+        Dockerfile: '$(Build.SourcesDirectory)/DevOps_Radegast/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)/DevOps_Radegast'
         tags: |
-          $(tag)
+          $(Build.BuildId)
           latest
-
-    - task: Bash@3
-      displayName: 'Save Docker image as artifact'
-      inputs:
-        targetType: 'inline'
-        script: |
-          docker save $(imageRepository):$(tag) -o $(Build.ArtifactStagingDirectory)/radegast-api-$(tag).tar
-          echo "Docker image saved successfully"
-
-    - task: PublishBuildArtifacts@1
-      displayName: 'Publish Docker image artifact'
-      inputs:
-        PathtoPublish: '$(Build.ArtifactStagingDirectory)'
-        ArtifactName: 'docker-image'
-        publishLocation: 'Container'
 
 - stage: DeployStaging
   displayName: 'CD - Deploy to Staging'
