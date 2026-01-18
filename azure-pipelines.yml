@@ -5,22 +5,37 @@ trigger:
       - master
       - develop
 
-pool:
-  vmImage: 'ubuntu-latest'
+pr:
+  branches:
+    include:
+      - main
+      - master
 
 variables:
   buildConfiguration: 'Release'
   dotnetVersion: '8.0.x'
+  
+  dockerRegistryServiceConnection: 'docker-registry-connection'
+  imageRepository: 'radegast-api'
+  containerRegistry: 'your-registry.azurecr.io'
+  dockerfilePath: 'DevOps_Radegast/Dockerfile'
+  tag: '$(Build.BuildId)'
 
 stages:
-- stage: Build
-  displayName: 'Build Stage'
+- stage: CI
+  displayName: 'CI - Build and Test'
   jobs:
-  - job: Build
-    displayName: 'Build and Test'
+  - job: BuildAndTest
+    displayName: 'Build, Test, and Analyze'
+    pool:
+      vmImage: 'ubuntu-latest'
+
     steps:
+    - checkout: self
+      displayName: 'Checkout source code'
+
     - task: UseDotNet@2
-      displayName: 'Install .NET SDK'
+      displayName: 'Install .NET SDK $(dotnetVersion)'
       inputs:
         packageType: 'sdk'
         version: '$(dotnetVersion)'
@@ -30,6 +45,7 @@ stages:
       inputs:
         command: 'restore'
         projects: '**/*.csproj'
+        feedsToUse: 'select'
 
     - task: DotNetCoreCLI@2
       displayName: 'Build solution'
@@ -43,35 +59,146 @@ stages:
       inputs:
         command: 'test'
         projects: '**/*.Tests.csproj'
-        arguments: '--configuration $(buildConfiguration) --no-build --verbosity normal --collect:"XPlat Code Coverage" --logger trx --results-directory $(Agent.TempDirectory)/TestResults'
+        arguments: '--configuration $(buildConfiguration) --no-build --collect:"XPlat Code Coverage" --logger trx --results-directory $(Agent.TempDirectory)/TestResults'
         publishTestResults: true
-
-    - task: PublishTestResults@2
-      displayName: 'Publish Test Results'
-      inputs:
-        testResultsFormat: 'VSTest'
-        testResultsFiles: '$(Agent.TempDirectory)/TestResults/**/*.trx'
-        failTaskOnFailedTests: true
 
     - task: PublishCodeCoverageResults@2
       displayName: 'Publish Code Coverage'
       inputs:
         summaryFileLocation: '$(Agent.TempDirectory)/TestResults/**/coverage.cobertura.xml'
 
-- stage: Docker
-  displayName: 'Docker Build Stage'
-  dependsOn: Build
+    - task: DotNetCoreCLI@2
+      displayName: 'Publish application'
+      inputs:
+        command: 'publish'
+        publishWebProjects: false
+        projects: 'DevOps_Radegast/DevOps_Radegast.csproj'
+        arguments: '--configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)/app'
+        zipAfterPublish: true
+
+    - task: PublishBuildArtifacts@1
+      displayName: 'Upload build artifacts'
+      inputs:
+        PathtoPublish: '$(Build.ArtifactStagingDirectory)/app'
+        ArtifactName: 'drop'
+        publishLocation: 'Container'
+        
+- stage: DockerBuild
+  displayName: 'CD - Build Docker Image'
+  dependsOn: CI
   condition: succeeded()
   jobs:
-  - job: DockerBuild
-    displayName: 'Build Docker Image'
+  - job: BuildDockerImage
+    displayName: 'Build and Push Docker Image'
+    pool:
+      vmImage: 'ubuntu-latest'
+
     steps:
+    - checkout: self
+      displayName: 'Checkout source code'
+
     - task: Docker@2
-      displayName: 'Build Docker Image'
+      displayName: 'Build Docker image'
       inputs:
         command: 'build'
-        Dockerfile: 'DevOps_Radegast/Dockerfile'
+        repository: '$(imageRepository)'
+        dockerfile: '$(dockerfilePath)'
         buildContext: 'DevOps_Radegast'
         tags: |
-          $(Build.BuildId)
+          $(tag)
           latest
+
+    - task: Bash@3
+      displayName: 'Save Docker image as artifact'
+      inputs:
+        targetType: 'inline'
+        script: |
+          docker save $(imageRepository):$(tag) -o $(Build.ArtifactStagingDirectory)/radegast-api-$(tag).tar
+          echo "Docker image saved successfully"
+
+    - task: PublishBuildArtifacts@1
+      displayName: 'Publish Docker image artifact'
+      inputs:
+        PathtoPublish: '$(Build.ArtifactStagingDirectory)'
+        ArtifactName: 'docker-image'
+        publishLocation: 'Container'
+
+- stage: DeployStaging
+  displayName: 'CD - Deploy to Staging'
+  dependsOn: DockerBuild
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+  jobs:
+  - deployment: DeployToStaging
+    displayName: 'Deploy to Staging Environment'
+    pool:
+      vmImage: 'ubuntu-latest'
+    environment: 'staging'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: DownloadBuildArtifacts@1
+            displayName: 'Download artifacts'
+            inputs:
+              buildType: 'current'
+              downloadType: 'single'
+              artifactName: 'drop'
+              downloadPath: '$(System.ArtifactsDirectory)'
+
+          - task: Bash@3
+            displayName: 'Deploy to Staging (Simulation)'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "========================================"
+                echo "Deploying to STAGING environment"
+                echo "Build ID: $(Build.BuildId)"
+                echo "Image Tag: $(tag)"
+                echo "========================================"
+                echo "Deployment steps would include:"
+                echo "1. Pull Docker image from registry"
+                echo "2. Stop existing containers"
+                echo "3. Start new containers with updated image"
+                echo "4. Run health checks"
+                echo "========================================"
+                echo "STAGING deployment completed successfully!"
+
+- stage: DeployProduction
+  displayName: 'CD - Deploy to Production'
+  dependsOn: DockerBuild
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+  jobs:
+  - deployment: DeployToProduction
+    displayName: 'Deploy to Production Environment'
+    pool:
+      vmImage: 'ubuntu-latest'
+    environment: 'production'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: DownloadBuildArtifacts@1
+            displayName: 'Download artifacts'
+            inputs:
+              buildType: 'current'
+              downloadType: 'single'
+              artifactName: 'drop'
+              downloadPath: '$(System.ArtifactsDirectory)'
+
+          - task: Bash@3
+            displayName: 'Deploy to Production (Simulation)'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "========================================"
+                echo "Deploying to PRODUCTION environment"
+                echo "Build ID: $(Build.BuildId)"
+                echo "Image Tag: $(tag)"
+                echo "========================================"
+                echo "Deployment steps would include:"
+                echo "1. Pull Docker image from registry"
+                echo "2. Blue-green deployment switch"
+                echo "3. Run smoke tests"
+                echo "4. Switch traffic to new version"
+                echo "========================================"
+                echo "PRODUCTION deployment completed successfully!"
