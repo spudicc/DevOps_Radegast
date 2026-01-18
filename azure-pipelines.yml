@@ -4,6 +4,9 @@ trigger:
       - main
       - master
       - develop
+- 
+pool: 
+    name: 'RadegastPool'
 
 pr:
   branches:
