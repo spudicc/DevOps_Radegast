@@ -31,8 +31,6 @@ stages:
   jobs:
   - job: BuildAndTest
     displayName: 'Build, Test, and Analyze'
-    pool:
-      vmImage: 'ubuntu-latest'
 
     steps:
     - checkout: self
@@ -94,8 +92,6 @@ stages:
   jobs:
   - job: BuildDockerImage
     displayName: 'Build and Push Docker Image'
-    pool:
-      vmImage: 'ubuntu-latest'
 
     steps:
     - checkout: self
@@ -134,8 +130,6 @@ stages:
   jobs:
   - deployment: DeployToStaging
     displayName: 'Deploy to Staging Environment'
-    pool:
-      vmImage: 'ubuntu-latest'
     environment: 'staging'
     strategy:
       runOnce:
@@ -174,8 +168,6 @@ stages:
   jobs:
   - deployment: DeployToProduction
     displayName: 'Deploy to Production Environment'
-    pool:
-      vmImage: 'ubuntu-latest'
     environment: 'production'
     strategy:
       runOnce:
