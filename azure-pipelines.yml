@@ -18,12 +18,8 @@ pr:
 variables:
   buildConfiguration: 'Release'
   dotnetVersion: '8.0.x'
-  
-  dockerRegistryServiceConnection: 'docker-registry-connection'
-  imageRepository: 'radegast-api'
-  containerRegistry: 'your-registry.azurecr.io'
-  dockerfilePath: 'DevOps_Radegast/Dockerfile'
-  tag: '$(Build.BuildId)'
+
+  dockerHubRepo: 'mspudic/radegast'
 
 stages:
 - stage: CI
