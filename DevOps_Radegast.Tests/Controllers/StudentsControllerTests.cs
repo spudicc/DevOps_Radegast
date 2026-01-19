@@ -30,7 +30,7 @@ public class StudentsControllerTests
     {
         // Arrange
         using var context = TestDbContextFactory.Create();
-        var user1 = new User { Email = "student1@test.com", PasswordHash = "hash", FirstName = "John", LastName = "Foe", Role = UserRole.Student, IsActive = true };
+        var user1 = new User { Email = "student1@test.com", PasswordHash = "hash", FirstName = "Johnny", LastName = "Foe", Role = UserRole.Student, IsActive = true };
         var user2 = new User { Email = "student2@test.com", PasswordHash = "hash", FirstName = "Jane", LastName = "Doe", Role = UserRole.Student, IsActive = true };
         context.Users.AddRange(user1, user2);
         await context.SaveChangesAsync();
