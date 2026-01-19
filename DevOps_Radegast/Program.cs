@@ -1,7 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using DevOps_Radegast.Data;
+using DevOps_Radegast.Services;
+using Prometheus;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Add Prometheus metrics
+builder.Services.AddSingleton<MetricsService>();
 
 // Add services to the container
 builder.Services.AddControllers();
@@ -39,8 +44,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+app.UseHttpMetrics(); // Track HTTP request metrics
 app.UseAuthorization();
 app.MapControllers();
+app.MapMetrics(); // Expose /metrics endpoint for Prometheus
 
 // Auto-migrate database
 using (var scope = app.Services.CreateScope())
